@@ -1,0 +1,34 @@
+Section,App_location_or_field,JSON_path_or_metric,Warehouse_table,Warehouse_column_or_expression,Transform_or_notes,Status
+Overview,Single BigQuery job — API GET /api/emea-book-of-business,,shopify-dw (GCP project),EMEA_BOB_ACCOUNT_SQL in src/lib/emea-book-of-business/bq-query.ts,Same logical SQL as Data Portal MCP query_bigquery; Next.js uses @google-cloud/bigquery,Implemented
+Scope,EMEA Merchant Banff AE book,,shopify-dw.sales.sales_accounts_v1,WHERE (account_region OR territory_region OR territory_name) EMEA AND record_type = 'Merchant',account_owner mapped via CASE to six named AEs only; others excluded,Implemented
+Account row,Account ID,accountList[].accountId,shopify-dw.sales.sales_accounts_v1,account_id,,Implemented
+Account row,Account name,accountList[].accountName,shopify-dw.sales.sales_accounts_v1,name,,Implemented
+Account row,AE (chart attribution),accountList[].ae,shopify-dw.sales.sales_accounts_v1,account_owner,Normalized owner_norm (umlauts to ascii; whitespace); CASE maps to Nicolas Berg / Melanie Wollnitza / Danielle Salvatore / Simon Bennett / Alexandre Saroian / Anastasia Sfregola,Implemented
+Account row,Industry,accountList[].industry,shopify-dw.sales.sales_accounts_v1,industry,Blank normalized to Other in aggregate.ts,Implemented
+Account row,DTC priority,accountList[].dtcPriority,shopify-dw.sales.sales_accounts_v1,account_priority_d2c,None stored as null; values High/Medium/Low,Implemented
+Account row,PBR column (UI label),accountList[].pbrPriority,shopify-dw.sales.sales_accounts_v1,account_priority_b2b,**B2B priority lane (High/Medium/Low)** — not Projected Billed Revenue USD; None → null,Implemented — label confusing vs RevOps PBR
+Account row,Account type,accountList[].accountType,shopify-dw.sales.sales_accounts_v1,account_type,Customer vs Prospect for KPIs,Implemented
+Account row,Revenue (annual),accountList[].revenueUsd,shopify-dw.sales.sales_accounts_v1,annual_total_revenue_usd,Sum for KPIs; validate vs SF for exec use,Implemented
+Account row,Last updated (Account List tab),accountList[].lastUpdated,shopify-dw.sales.sales_accounts_v1,updated_at,Date only (YYYY-MM-DD) in UI,Implemented
+Account row,Open opps count,accountList[].openOpps,shopify-dw.sales.sales_opportunities,COUNTIF open & stage not Closed Lost/Disqualified,Per account via opp_agg in SQL,Implemented
+Account row,Open pipeline USD,accountList[].pipelineUsd,shopify-dw.sales.sales_opportunities,Derived pipeline_line,SUM per account; sanity CASE + LEAST(...250M); see bq-query.ts opp_scoped,Implemented
+Opportunity rollup,Pipeline line per opp,,shopify-dw.sales.sales_opportunities,"amount_usd, expected_revenue_usd, total_revenue_usd",JOIN accounts; sanity uses sales_accounts_v1.annual_total_revenue_usd for bad-amount fallback,Implemented
+KPI,Total accounts,kpis.totalAccounts,—,COUNT account rows after WHERE account_owner IS NOT NULL,,Implemented
+KPI,Customers / prospects,kpis.customers / kpis.prospects,shopify-dw.sales.sales_accounts_v1,account_type,Customer vs not,Implemented
+KPI,Total revenue annual,kpis.totalRevenueAnnualUsd,shopify-dw.sales.sales_accounts_v1,annual_total_revenue_usd,SUM across rows,Implemented
+KPI,Open pipeline total,kpis.openPipelineUsd,Derived,open_pipeline_usd,SUM across rows,Implemented
+KPI,Accounts with open opps,kpis.accountsWithOpenOpps,Derived,open_opps > 0,,Implemented
+Chart,Accounts by AE,overview.accountsByAe,Derived,Per-account counts by account_owner (mapped AE),,Implemented
+Chart,Pipeline by AE,overview.pipelineByAe,Derived,SUM open_pipeline_usd by account_owner,,Implemented
+Chart,Account type donut,overview.accountType,shopify-dw.sales.sales_accounts_v1,account_type,,Implemented
+Chart,By industry,byIndustry.*,shopify-dw.sales.sales_accounts_v1,industry,Plus pipeline sum,Implemented
+Chart,DTC priority,dtcPriority.*,shopify-dw.sales.sales_accounts_v1,account_priority_d2c,,Implemented
+Chart,Revenue by AE / buckets,revenue.*,shopify-dw.sales.sales_accounts_v1,annual_total_revenue_usd,Bucket thresholds in aggregate.ts,Implemented
+Chart,Open pipeline tab,openPipeline.*,Derived,Same sources as pipeline USD and open opps,,Implemented
+Recent activity,recentActivity[],,shopify-dw.sales.sales_accounts_v1,updated_at,Histogram: count accounts per calendar day (last 45 distinct days); not Salesforce activity object,Implemented
+Meta,Data as of,meta.dataAsOf,—,Client-side date when API aggregates,Not warehouse snapshot timestamp,Implemented
+Not in API,Projected Billed Revenue (USD) — RevOps PBR,,shopify-dw.mart_revenue_data.sales_opportunity_product_reporting_metrics,"e.g. open_pipe_qualified_projected_billed_revenue",Join shopify-dw.sales.sales_opportunities on opportunity_id; SUM per account — not wired in app,Not implemented
+Not in API,Closed-won PBR actuals,,shopify-dw.mart_revenue_data.sales_opportunity_product_reporting_metrics,closed_won_projected_billed_revenue,Product grain; used in exec reporting examples,Not implemented
+Not in API,Retail / Ads / Lending / CSM priority lanes,,shopify-dw.sales.sales_accounts_v1,"account_priority_retail, account_priority_ads, account_priority_lending, account_priority_csm",Only D2C + B2B priority exposed,Not implemented
+Not in API,Opportunity owner / overlay attribution,,shopify-dw.sales.sales_opportunities,salesforce_owner_name,BoB attributes pipeline to account_owner not opp owner,By design — not missing
+Not in API,Live Salesforce,,—,—,Read shopify-dw only; lag per DW refresh,External to app
